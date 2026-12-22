@@ -1,0 +1,61 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  app-1:
+    build: .
+    ports:
+      - "3001:3000"
+    environment:
+      - PORT=3000
+      - INSTANCE_ID=app-1
+      - REDIS_URL=redis://redis:6379
+      - DEMO_SIMULATOR=true
+      - SQLITE_PATH=/data/krikbuzz.sqlite
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
+      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
+      - VAPID_SUBJECT=${VAPID_SUBJECT:-mailto:admin@krikbuzz.local}
+      - CRICKET_API_KEY=${CRICKET_API_KEY:-}
+      - CRICKET_API_URL=${CRICKET_API_URL:-https://api.cricapi.com/v1/currentMatches}
+    volumes:
+      - krikbuzz_data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  app-2:
+    build: .
+    ports:
+      - "3002:3000"
+    environment:
+      - PORT=3000
+      - INSTANCE_ID=app-2
+      - REDIS_URL=redis://redis:6379
+      - DEMO_SIMULATOR=false
+      - SQLITE_PATH=/data/krikbuzz.sqlite
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
+      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
+      - VAPID_SUBJECT=${VAPID_SUBJECT:-mailto:admin@krikbuzz.local}
+      - CRICKET_API_KEY=${CRICKET_API_KEY:-}
+      - CRICKET_API_URL=${CRICKET_API_URL:-https://api.cricapi.com/v1/currentMatches}
+    volumes:
+      - krikbuzz_data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  krikbuzz_data:

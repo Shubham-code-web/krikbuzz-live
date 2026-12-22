@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+coverage/
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.corrupt-*
+public/assets/aistudio/
+.DS_Store
+*.log
+.env*
+!.env.example
