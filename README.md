@@ -2,6 +2,8 @@
 
 Real-time mobile-first cricket match centre with sub-second WebSocket delivery fan-out, deterministic reconnect replay, AI commentary and win probability, over predictions, moderated fan chat, grounded match Q&A, and optional live CricketData.org fixtures.
 
+**Live Demo:** [https://krikbuzz-live-2.ai.studio](https://krikbuzz-live-2.ai.studio)
+
 See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the system diagram, data model, and design trade-offs.
 
 ---
