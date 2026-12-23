@@ -118,6 +118,7 @@ export function ScoreboardHero({
               type="button"
               onClick={onToggleAlerts}
               aria-pressed={alertsEnabled}
+              aria-label={alertsEnabled ? 'Mute wicket alerts' : 'Enable wicket alerts'}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white/10 px-3 text-xs font-medium text-white transition hover:bg-white/20 whitespace-nowrap shrink-0"
               title={alertsEnabled ? 'Mute wicket alerts' : 'Enable wicket push notifications'}
             >
@@ -132,6 +133,7 @@ export function ScoreboardHero({
               <button
                 type="button"
                 onClick={onInstall}
+                aria-label="Install Krikbuzz Live app"
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 whitespace-nowrap shrink-0"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -146,7 +148,11 @@ export function ScoreboardHero({
           <div>
             <p className="text-sm font-medium text-emerald-100/85">{match.title}</p>
 
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div
+              aria-live="polite"
+              aria-atomic="true"
+              className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2"
+            >
               <div className="flex items-center gap-3">
                 <TeamCrest
                   code={displayedInnings.battingCode}
@@ -156,10 +162,7 @@ export function ScoreboardHero({
                 <span className="font-display text-2xl font-bold tracking-wide text-emerald-50 sm:text-3xl">
                   {displayedInnings.battingCode}
                 </span>
-                <span
-                  aria-live="polite"
-                  className="font-display text-5xl font-extrabold leading-none tracking-tight text-white tabular-nums sm:text-6xl"
-                >
+                <span className="font-display text-5xl font-extrabold leading-none tracking-tight text-white tabular-nums sm:text-6xl">
                   {displayedInnings.runs}/{displayedInnings.wickets}
                 </span>
               </div>
@@ -225,11 +228,17 @@ export function ScoreboardHero({
           {/* Right side: Innings Switcher & Active Over summary */}
           <div className="flex flex-col items-start gap-3 lg:items-end">
             {scorecard.innings.length > 1 && (
-              <div className="flex items-center gap-1 rounded-lg bg-white/10 p-1">
+              <div
+                role="group"
+                aria-label="Select innings"
+                className="flex items-center gap-1 rounded-lg bg-white/10 p-1"
+              >
                 {scorecard.innings.map((inn) => (
                   <button
                     key={inn.innings}
                     type="button"
+                    aria-pressed={selectedInnings === inn.innings}
+                    aria-label={`${inn.battingCode} ${inn.runs}/${inn.wickets}, ${inn.battingTeam} innings ${inn.innings}`}
                     onClick={() => onSelectInnings(inn.innings)}
                     className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                       selectedInnings === inn.innings

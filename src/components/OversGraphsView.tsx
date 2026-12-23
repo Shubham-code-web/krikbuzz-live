@@ -90,11 +90,17 @@ export function OversGraphsView({
     <div className="space-y-4">
       {/* Innings Selector */}
       {scorecard.innings.length > 1 && (
-        <div className="flex items-center gap-1 rounded-lg bg-slate-200/80 p-1 w-fit">
+        <div
+          role="group"
+          aria-label="Select innings for charts"
+          className="flex items-center gap-1 rounded-lg bg-slate-200/80 p-1 w-fit"
+        >
           {scorecard.innings.map((inn) => (
             <button
               key={inn.innings}
               type="button"
+              aria-pressed={selectedInnings === inn.innings}
+              aria-label={`${inn.battingCode} ${inn.runs}/${inn.wickets}, ${inn.battingTeam} innings ${inn.innings}`}
               onClick={() => onSelectInnings(inn.innings)}
               className={`whitespace-nowrap rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
                 selectedInnings === inn.innings
@@ -310,15 +316,30 @@ export function OversGraphsView({
                   <span className="w-12 font-mono text-xs font-semibold text-slate-900 tabular-nums">
                     Ov {ov.over}
                   </span>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {ov.balls.map((b, bi) => (
-                      <span
-                        key={`${ov.over}_${b.seq}_${bi}`}
-                        className={`flex h-6 min-w-[24px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold tabular-nums ${miniBallClass(b)}`}
-                      >
-                        {b.label}
-                      </span>
-                    ))}
+                  <div
+                    role="list"
+                    aria-label={`Over ${ov.over} deliveries`}
+                    className="flex flex-wrap items-center gap-1"
+                  >
+                    {ov.balls.map((b, bi) => {
+                      const desc = b.wicket
+                        ? 'wicket'
+                        : b.extra !== 'none'
+                          ? `${b.extra}, ${b.runs} run${b.runs === 1 ? '' : 's'}`
+                          : b.runs === 0
+                            ? 'dot ball, 0 runs'
+                            : `${b.runs} run${b.runs === 1 ? '' : 's'}`;
+                      return (
+                        <span
+                          key={`${ov.over}_${b.seq}_${bi}`}
+                          role="listitem"
+                          aria-label={`Over ${ov.over}, ball ${bi + 1}: ${desc}`}
+                          className={`flex h-6 min-w-[24px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold tabular-nums ${miniBallClass(b)}`}
+                        >
+                          <span aria-hidden="true">{b.label}</span>
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
                 <span className="font-mono text-xs text-slate-600 tabular-nums">

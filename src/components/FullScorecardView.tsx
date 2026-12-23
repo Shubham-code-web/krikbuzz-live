@@ -18,9 +18,11 @@ function InningsAccordion({
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
       <button
+        id={`innings-header-${innings.innings}`}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
+        aria-controls={`innings-panel-${innings.innings}`}
         className="flex w-full items-center justify-between gap-4 bg-[#0e2d26] px-5 py-3.5 text-left text-white transition hover:bg-[#11372f]"
       >
         <div className="flex items-center gap-3 min-w-0">
@@ -45,7 +47,11 @@ function InningsAccordion({
       </button>
 
       {open && (
-        <div>
+        <div
+          id={`innings-panel-${innings.innings}`}
+          role="region"
+          aria-labelledby={`innings-header-${innings.innings}`}
+        >
           {/* Batting Table */}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[500px] text-left text-sm">

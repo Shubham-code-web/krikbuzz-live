@@ -36,6 +36,30 @@ function overTag(ball: Ball): string {
   return `${ball.over - 1}.${ball.ballInOver}`;
 }
 
+function describeBallForA11y(ball: Ball): string {
+  let outcome: string;
+  if (ball.wicket) {
+    outcome = ball.wicketType ? `Wicket (${ball.wicketType})` : 'Wicket';
+  } else if (ball.extra === 'wide') {
+    outcome = `Wide, ${ball.runs} run${ball.runs === 1 ? '' : 's'}`;
+  } else if (ball.extra === 'noball') {
+    outcome = `No ball, ${ball.runs} run${ball.runs === 1 ? '' : 's'}`;
+  } else if (ball.extra === 'bye') {
+    outcome = `${ball.runs} bye${ball.runs === 1 ? '' : 's'}`;
+  } else if (ball.extra === 'legbye') {
+    outcome = `${ball.runs} leg bye${ball.runs === 1 ? '' : 's'}`;
+  } else if (ball.batRuns === 6) {
+    outcome = 'Six, 6 runs';
+  } else if (ball.batRuns === 4) {
+    outcome = 'Four, 4 runs';
+  } else if (ball.runs === 0) {
+    outcome = 'Dot ball, 0 runs';
+  } else {
+    outcome = `${ball.runs} run${ball.runs === 1 ? '' : 's'}`;
+  }
+  return `Over ${overTag(ball)}: ${outcome}, ${ball.bowler} to ${ball.batter}`;
+}
+
 export function BallFeed({ balls, scorecard, summaries, user, onSimulate, loading }: BallFeedProps) {
   const [simulating, setSimulating] = useState(false);
 
@@ -89,15 +113,23 @@ export function BallFeed({ balls, scorecard, summaries, user, onSimulate, loadin
                 <span className="mr-0.5 font-mono text-[11px] font-semibold text-slate-400 tabular-nums">
                   Ov {grp.over}
                 </span>
-                {grp.balls.map((ball, bi) => (
-                  <span
-                    key={ball.id || `${ball.cycle}-${ball.seq}-${bi}`}
-                    title={`${overTag(ball)}: ${ball.batter} vs ${ball.bowler} — ${ball.commentary ?? formatBallLabel(ball)}`}
-                    className={`flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] tabular-nums ${outcomeCircleClass(ball)}`}
-                  >
-                    {formatBallLabel(ball)}
-                  </span>
-                ))}
+                <div
+                  role="list"
+                  aria-label={`Over ${grp.over} recent deliveries`}
+                  className="flex items-center gap-1.5"
+                >
+                  {grp.balls.map((ball, bi) => (
+                    <span
+                      key={ball.id || `${ball.cycle}-${ball.seq}-${bi}`}
+                      role="listitem"
+                      title={`${overTag(ball)}: ${ball.batter} vs ${ball.bowler} — ${ball.commentary ?? formatBallLabel(ball)}`}
+                      aria-label={describeBallForA11y(ball)}
+                      className={`flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-full px-1.5 font-mono text-[11px] tabular-nums ${outcomeCircleClass(ball)}`}
+                    >
+                      <span aria-hidden="true">{formatBallLabel(ball)}</span>
+                    </span>
+                  ))}
+                </div>
               </div>
             ))
           )}
@@ -191,6 +223,7 @@ export function BallFeed({ balls, scorecard, summaries, user, onSimulate, loadin
               type="button"
               disabled={simulating}
               onClick={() => handleSim()}
+              aria-label="Simulate next ball"
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#0b241f] px-3 text-xs font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-50 whitespace-nowrap"
             >
               <Play className="h-3 w-3" aria-hidden="true" />
@@ -200,6 +233,7 @@ export function BallFeed({ balls, scorecard, summaries, user, onSimulate, loadin
               type="button"
               disabled={simulating}
               onClick={() => handleSim({ runs: 4 })}
+              aria-label="Simulate 4 runs"
               className="min-h-[36px] rounded-lg bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
             >
               4
@@ -208,6 +242,7 @@ export function BallFeed({ balls, scorecard, summaries, user, onSimulate, loadin
               type="button"
               disabled={simulating}
               onClick={() => handleSim({ runs: 6 })}
+              aria-label="Simulate 6 runs"
               className="min-h-[36px] rounded-lg bg-purple-50 px-2.5 text-xs font-semibold text-purple-800 transition hover:bg-purple-100 disabled:opacity-50"
             >
               6
@@ -216,6 +251,7 @@ export function BallFeed({ balls, scorecard, summaries, user, onSimulate, loadin
               type="button"
               disabled={simulating}
               onClick={() => handleSim({ wicket: true })}
+              aria-label="Simulate wicket"
               className="min-h-[36px] rounded-lg bg-rose-50 px-2.5 text-xs font-semibold text-rose-800 transition hover:bg-rose-100 disabled:opacity-50"
             >
               Wicket
@@ -224,6 +260,7 @@ export function BallFeed({ balls, scorecard, summaries, user, onSimulate, loadin
               type="button"
               disabled={simulating}
               onClick={() => handleSim({ extra: 'wide', runs: 1 })}
+              aria-label="Simulate wide"
               className="min-h-[36px] rounded-lg bg-sky-50 px-2.5 text-xs font-semibold text-sky-800 transition hover:bg-sky-100 disabled:opacity-50"
             >
               Wide
@@ -284,7 +321,12 @@ export function BallFeed({ balls, scorecard, summaries, user, onSimulate, loadin
             </p>
           </div>
         ) : (
-          <ul className="divide-y divide-slate-100" aria-live="polite" aria-relevant="additions">
+          <ul
+            className="divide-y divide-slate-100"
+            aria-label="Ball-by-ball commentary updates"
+            aria-live="polite"
+            aria-relevant="additions"
+          >
             {balls.map((ball, index) => {
               const eventTag = ball.wicket
                 ? 'WICKET'

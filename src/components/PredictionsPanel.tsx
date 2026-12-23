@@ -72,20 +72,26 @@ export function PredictionsPanel({
                 : 'This match has concluded.'}
             </p>
           </div>
-          {!target.available && <Lock className="h-4 w-4 text-slate-400 shrink-0 mt-1" />}
+          {!target.available && (
+            <Lock className="h-4 w-4 text-slate-400 shrink-0 mt-1" aria-hidden="true" />
+          )}
         </div>
 
         {target.available && (
           <div className="mt-4">
             {existingForTarget ? (
               <div className="flex items-center gap-2.5 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
-                <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" aria-hidden="true" />
                 <span>
                   Locked in <strong>{existingForTarget.bucket} runs</strong> for Innings {target.innings}, Over {target.over}.
                 </span>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-2.5">
+              <div
+                role="group"
+                aria-label={`Predict runs bucket for Innings ${target.innings}, Over ${target.over}`}
+                className="grid grid-cols-3 gap-2.5"
+              >
                 {PREDICTION_BUCKETS.map((bucket) => {
                   const pct =
                     distribution &&
@@ -94,12 +100,15 @@ export function PredictionsPanel({
                     distribution.total > 0
                       ? Math.round((distribution.counts[bucket] / distribution.total) * 100)
                       : null;
+                  const isPressed = submitting === bucket;
 
                   return (
                     <button
                       key={bucket}
                       type="button"
                       disabled={submitting !== null}
+                      aria-pressed={isPressed}
+                      aria-label={`Predict ${BUCKET_LABELS[bucket].title} (${BUCKET_LABELS[bucket].hint}) for Over ${target.over}${pct !== null ? `, ${pct}% picked` : ''}`}
                       onClick={() => handlePick(bucket)}
                       className="flex min-h-[76px] flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-2 py-3 text-center transition hover:border-blue-600 hover:bg-blue-50 active:scale-[0.98] disabled:opacity-60"
                     >
@@ -148,16 +157,23 @@ export function PredictionsPanel({
               <span>Crowd picks for Over {target.over}</span>
               <span className="font-mono tabular-nums">{distribution.total} votes</span>
             </div>
-            <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-slate-100">
+            <div
+              role="group"
+              aria-label={`Crowd picks distribution for Over ${target.over}: 0 to 5 runs ${distribution.counts['0-5']}, 6 to 10 runs ${distribution.counts['6-10']}, 11 plus runs ${distribution.counts['11+']}`}
+              className="mt-2 flex h-2 overflow-hidden rounded-full bg-slate-100"
+            >
               <div
+                aria-hidden="true"
                 className="bg-slate-600 transition-all"
                 style={{ width: `${(distribution.counts['0-5'] / distribution.total) * 100}%` }}
               />
               <div
+                aria-hidden="true"
                 className="bg-blue-600 transition-all"
                 style={{ width: `${(distribution.counts['6-10'] / distribution.total) * 100}%` }}
               />
               <div
+                aria-hidden="true"
                 className="bg-amber-500 transition-all"
                 style={{ width: `${(distribution.counts['11+'] / distribution.total) * 100}%` }}
               />

@@ -248,10 +248,10 @@ export function FanZonePanel({
             <button
               type="submit"
               disabled={sending || text.trim().length === 0}
-              aria-label="Send message"
+              aria-label="Send chat message"
               className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-slate-900 text-white transition hover:bg-slate-800 disabled:opacity-40"
             >
-              <Send className="h-4 w-4" />
+              <Send className="h-4 w-4" aria-hidden="true" />
             </button>
           </form>
         </div>

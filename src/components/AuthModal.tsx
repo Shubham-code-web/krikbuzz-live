@@ -94,7 +94,7 @@ export function AuthModal({ open, onClose, onAuthenticated, initialTab = 'login'
             aria-label="Close sign in dialog"
             className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -194,7 +194,7 @@ export function AuthModal({ open, onClose, onAuthenticated, initialTab = 'login'
             disabled={submitting}
             className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
           >
-            {tab === 'admin' && <ShieldCheck className="h-4 w-4" />}
+            {tab === 'admin' && <ShieldCheck className="h-4 w-4" aria-hidden="true" />}
             {submitting
               ? 'Please wait...'
               : tab === 'login'

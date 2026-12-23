@@ -150,7 +150,11 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
           <button
             type="button"
             onClick={toggleVoice}
-            aria-label={listening ? 'Stop voice input' : 'Ask with voice'}
+            aria-label={
+              listening
+                ? 'Stop voice input for Ask the Match'
+                : 'Start voice input to ask a question about the match'
+            }
             aria-pressed={listening}
             className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl transition ${
               listening
@@ -158,15 +162,19 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
                 : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
-            {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            {listening ? (
+              <MicOff className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Mic className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
           <button
             type="submit"
             disabled={loading || question.trim().length < 2}
-            aria-label="Submit question"
+            aria-label="Submit question to Ask the Match"
             className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-slate-900 text-white transition hover:bg-slate-800 disabled:opacity-40"
           >
-            <Send className="h-4 w-4" />
+            <Send className="h-4 w-4" aria-hidden="true" />
           </button>
         </form>
 
@@ -176,7 +184,11 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
           </p>
         )}
 
-        <div className="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-1">
+        <div
+          role="group"
+          aria-label="Quick match questions"
+          className="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-1"
+        >
           {STARTER_QUESTIONS.map((q) => (
             <button
               key={q}

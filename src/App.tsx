@@ -572,6 +572,7 @@ export default function App() {
               <button
                 key={nav.id}
                 type="button"
+                aria-current={topSection === nav.id ? 'page' : undefined}
                 onClick={() => setTopSection(nav.id)}
                 className={`whitespace-nowrap shrink-0 py-1 transition hover:text-white ${
                   topSection === nav.id
@@ -590,6 +591,11 @@ export default function App() {
                 type="button"
                 onClick={() => void handleSyncNow()}
                 disabled={syncingMatches}
+                aria-label={
+                  syncingMatches
+                    ? 'Syncing live and upcoming matches'
+                    : 'Sync Now: refresh live and upcoming matches'
+                }
                 title="Refresh live and upcoming matches from CricketData.org"
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-300/35 bg-emerald-400/15 px-3 text-xs font-semibold text-white transition hover:bg-emerald-400/25 disabled:opacity-60 whitespace-nowrap shrink-0"
               >
@@ -604,6 +610,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleLogout}
+                aria-label={`Sign out ${user.name}`}
                 title={`Signed in as ${user.email} (${user.role}) — click to sign out`}
                 className="inline-flex min-h-[38px] items-center gap-2 rounded-lg bg-white/15 px-3 text-xs font-semibold text-white transition hover:bg-white/25 whitespace-nowrap shrink-0"
               >
@@ -655,6 +662,7 @@ export default function App() {
             <button
               key={nav.id}
               type="button"
+              aria-current={topSection === nav.id ? 'page' : undefined}
               onClick={() => setTopSection(nav.id)}
               className={`min-h-[40px] whitespace-nowrap border-b-2 transition ${
                 topSection === nav.id
@@ -742,7 +750,8 @@ export default function App() {
               <div
                 key={eventBanner.id}
                 role="status"
-                aria-live="assertive"
+                aria-live="polite"
+                aria-atomic="true"
                 className={`animate-event-banner flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl px-5 py-3 text-center text-white shadow-md ${
                   eventBanner.tone === 'wicket'
                     ? 'bg-gradient-to-r from-rose-700 to-rose-600'
@@ -774,6 +783,7 @@ export default function App() {
                   <button
                     key={id}
                     type="button"
+                    aria-current={desktopActive ? 'true' : undefined}
                     onClick={() => {
                       setDetailTab(id);
                       setMobilePanel(id);
@@ -858,6 +868,7 @@ export default function App() {
                     <button
                       key={id}
                       type="button"
+                      aria-current={sideTab === id ? 'true' : undefined}
                       onClick={() => setSideTab(id)}
                       className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-semibold transition ${
                         sideTab === id
@@ -974,6 +985,7 @@ export default function App() {
               <button
                 key={id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => selectMobileTab(id)}
                 className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition ${
                   active ? 'text-emerald-800' : 'text-slate-500'
