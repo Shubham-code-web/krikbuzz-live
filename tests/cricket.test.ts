@@ -595,3 +595,275 @@ describe('CricketData.org sync & quota protection (mocked offline)', () => {
     assert.equal(evt.score.length, 2);
   });
 });
+
+describe('Prediction duplicate rejection, locking edge cases & bucket scoring persistence', () => {
+  it('rejects duplicate predictions for the same fan, innings, and over while allowing distinct keys', async () => {
+    const { createPrediction, createUser, getUserPredictions, seedDatabase } = await import('../server/db.ts');
+    seedDatabase();
+
+    const fanA = createUser({
+      email: 'dup-fan-a@example.com',
+      name: 'Fan Alpha',
+      passwordHash: 'scrypt:test:hashA',
+      role: 'fan',
+    });
+    const fanB = createUser({
+      email: 'dup-fan-b@example.com',
+      name: 'Fan Beta',
+      passwordHash: 'scrypt:test:hashB',
+      role: 'fan',
+    });
+
+    const first = createPrediction({
+      matchId: 'demo',
+      cycle: 42,
+      userId: fanA.id,
+      innings: 1,
+      over: 1,
+      bucket: '6-10',
+    });
+    assert.equal(first.bucket, '6-10');
+    assert.equal(first.scored, false);
+
+    // Same fan, same match/cycle, same innings, same over -> UNIQUE constraint error
+    assert.throws(
+      () =>
+        createPrediction({
+          matchId: 'demo',
+          cycle: 42,
+          userId: fanA.id,
+          innings: 1,
+          over: 1,
+          bucket: '11+',
+        }),
+      /UNIQUE constraint/
+    );
+
+    // Same fan on next over and next innings is allowed
+    createPrediction({
+      matchId: 'demo',
+      cycle: 42,
+      userId: fanA.id,
+      innings: 1,
+      over: 2,
+      bucket: '0-5',
+    });
+    createPrediction({
+      matchId: 'demo',
+      cycle: 42,
+      userId: fanA.id,
+      innings: 2,
+      over: 1,
+      bucket: '11+',
+    });
+
+    // Different fan on the same (innings: 1, over: 1) is allowed
+    createPrediction({
+      matchId: 'demo',
+      cycle: 42,
+      userId: fanB.id,
+      innings: 1,
+      over: 1,
+      bucket: '0-5',
+    });
+
+    assert.equal(getUserPredictions('demo', 42, fanA.id).length, 3);
+    assert.equal(getUserPredictions('demo', 42, fanB.id).length, 1);
+  });
+
+  it('locks predictions immediately after an illegal or legal first ball, innings end, or invalid over', () => {
+    // Wide as the very first delivery still locks the over
+    const wideFirstBall: Ball[] = [
+      makeBall({ seq: 1, over: 1, ballInOver: 1, extra: 'wide', extraRuns: 1, batRuns: 0, runs: 1 }),
+    ];
+    const wideLock = isOverLocked(wideFirstBall, 1, 1, 2);
+    assert.equal(wideLock.locked, true);
+    assert.match(wideLock.reason ?? '', /already started/i);
+    assert.equal(isOverLocked(wideFirstBall, 1, 2, 2).locked, false);
+
+    // Once innings 2 starts, innings 1 overs are locked
+    const inn2Started: Ball[] = [
+      makeBall({ seq: 1, innings: 1, over: 1, ballInOver: 1, runs: 1 }),
+      makeBall({ seq: 2, innings: 2, over: 1, ballInOver: 1, runs: 4, batter: 'B1', nonStriker: 'B2', bowler: 'AB1' }),
+    ];
+    const inn1Lock = isOverLocked(inn2Started, 1, 2, 2);
+    assert.equal(inn1Lock.locked, true);
+    assert.match(inn1Lock.reason ?? '', /concluded/i);
+
+    // All-out (10 wickets) locks future overs in the innings
+    const tenWickets: Ball[] = Array.from({ length: 10 }, (_, i) =>
+      makeBall({
+        seq: i + 1,
+        innings: 1,
+        over: Math.floor(i / 6) + 1,
+        ballInOver: (i % 6) + 1,
+        runs: 0,
+        batRuns: 0,
+        wicket: true,
+        wicketType: 'bowled',
+        dismissedBatter: `A${i + 1}`,
+      })
+    );
+    assert.equal(isOverLocked(tenWickets, 1, 3, 5).locked, true);
+
+    // Out-of-bounds over numbers are rejected
+    assert.equal(isOverLocked([], 1, 0, 2).locked, true);
+    assert.equal(isOverLocked([], 1, 3, 2).locked, true);
+  });
+
+  it('scores boundary values as exact (10), adjacent (3), and miss (0) across all buckets and persists idempotently', async () => {
+    const cases: Array<{
+      predicted: '0-5' | '6-10' | '11+';
+      actualRuns: number;
+      expectedBucket: '0-5' | '6-10' | '11+';
+      expectedPoints: number;
+      expectedOutcome: 'exact' | 'adjacent' | 'miss';
+    }> = [
+      { predicted: '0-5', actualRuns: 0, expectedBucket: '0-5', expectedPoints: 10, expectedOutcome: 'exact' },
+      { predicted: '0-5', actualRuns: 5, expectedBucket: '0-5', expectedPoints: 10, expectedOutcome: 'exact' },
+      { predicted: '0-5', actualRuns: 6, expectedBucket: '6-10', expectedPoints: 3, expectedOutcome: 'adjacent' },
+      { predicted: '0-5', actualRuns: 10, expectedBucket: '6-10', expectedPoints: 3, expectedOutcome: 'adjacent' },
+      { predicted: '0-5', actualRuns: 11, expectedBucket: '11+', expectedPoints: 0, expectedOutcome: 'miss' },
+      { predicted: '6-10', actualRuns: 5, expectedBucket: '0-5', expectedPoints: 3, expectedOutcome: 'adjacent' },
+      { predicted: '6-10', actualRuns: 6, expectedBucket: '6-10', expectedPoints: 10, expectedOutcome: 'exact' },
+      { predicted: '6-10', actualRuns: 10, expectedBucket: '6-10', expectedPoints: 10, expectedOutcome: 'exact' },
+      { predicted: '6-10', actualRuns: 11, expectedBucket: '11+', expectedPoints: 3, expectedOutcome: 'adjacent' },
+      { predicted: '11+', actualRuns: 0, expectedBucket: '0-5', expectedPoints: 0, expectedOutcome: 'miss' },
+      { predicted: '11+', actualRuns: 5, expectedBucket: '0-5', expectedPoints: 0, expectedOutcome: 'miss' },
+      { predicted: '11+', actualRuns: 6, expectedBucket: '6-10', expectedPoints: 3, expectedOutcome: 'adjacent' },
+      { predicted: '11+', actualRuns: 10, expectedBucket: '6-10', expectedPoints: 3, expectedOutcome: 'adjacent' },
+      { predicted: '11+', actualRuns: 11, expectedBucket: '11+', expectedPoints: 10, expectedOutcome: 'exact' },
+      { predicted: '11+', actualRuns: 24, expectedBucket: '11+', expectedPoints: 10, expectedOutcome: 'exact' },
+    ];
+
+    for (const c of cases) {
+      const res = scorePrediction(c.predicted, c.actualRuns);
+      assert.equal(res.actualBucket, c.expectedBucket, `bucket for actual=${c.actualRuns}`);
+      assert.equal(res.points, c.expectedPoints, `points for ${c.predicted} vs ${c.actualRuns}`);
+      assert.equal(res.outcome, c.expectedOutcome, `outcome for ${c.predicted} vs ${c.actualRuns}`);
+    }
+
+    // Verify SQLite scoring persistence and idempotency across all three buckets
+    const {
+      createPrediction,
+      createUser,
+      getUserPredictions,
+      scorePredictionsForOver,
+      seedDatabase,
+    } = await import('../server/db.ts');
+    seedDatabase();
+
+    const fanLow = createUser({
+      email: 'score-low@example.com',
+      name: 'Low Picker',
+      passwordHash: 'scrypt:test:low',
+      role: 'fan',
+    });
+    const fanMid = createUser({
+      email: 'score-mid@example.com',
+      name: 'Mid Picker',
+      passwordHash: 'scrypt:test:mid',
+      role: 'fan',
+    });
+    const fanHigh = createUser({
+      email: 'score-high@example.com',
+      name: 'High Picker',
+      passwordHash: 'scrypt:test:high',
+      role: 'fan',
+    });
+
+    createPrediction({ matchId: 'demo', cycle: 77, userId: fanLow.id, innings: 1, over: 1, bucket: '0-5' });
+    createPrediction({ matchId: 'demo', cycle: 77, userId: fanMid.id, innings: 1, over: 1, bucket: '6-10' });
+    createPrediction({ matchId: 'demo', cycle: 77, userId: fanHigh.id, innings: 1, over: 1, bucket: '11+' });
+
+    const scored = scorePredictionsForOver('demo', 77, 1, 1, 12);
+    assert.equal(scored.scoredCount, 3);
+    assert.equal(scored.actualBucket, '11+');
+
+    const lowPred = getUserPredictions('demo', 77, fanLow.id)[0];
+    const midPred = getUserPredictions('demo', 77, fanMid.id)[0];
+    const highPred = getUserPredictions('demo', 77, fanHigh.id)[0];
+
+    assert.equal(lowPred.scored, true);
+    assert.equal(lowPred.points, 0);
+    assert.equal(midPred.points, 3);
+    assert.equal(highPred.points, 10);
+    assert.equal(highPred.actualRuns, 12);
+    assert.equal(highPred.actualBucket, '11+');
+
+    // Re-scoring the same over must be a no-op
+    const rescore = scorePredictionsForOver('demo', 77, 1, 1, 12);
+    assert.equal(rescore.scoredCount, 0);
+  });
+});
+
+describe('Deterministic innings summary fallback (no GEMINI_API_KEY)', () => {
+  it('returns identical rule-based headline and 3 factual highlights for populated, unbeaten, and empty innings', async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    try {
+      const { generateInningsSummary } = await import('../server/ai.ts');
+
+      // 1) Populated innings with a wicket
+      const wicketBalls: Ball[] = [
+        makeBall({ seq: 1, over: 1, ballInOver: 1, batRuns: 4, runs: 4 }),
+        makeBall({ seq: 2, over: 1, ballInOver: 2, batRuns: 6, runs: 6 }),
+        makeBall({ seq: 3, over: 1, ballInOver: 3, batRuns: 0, runs: 0, wicket: true, wicketType: 'caught', dismissedBatter: 'A1' }),
+        makeBall({ seq: 4, over: 1, ballInOver: 4, batRuns: 2, runs: 2, batter: 'A3' }),
+        makeBall({ seq: 5, over: 1, ballInOver: 5, batRuns: 4, runs: 4, batter: 'A3' }),
+        makeBall({ seq: 6, over: 1, ballInOver: 6, batRuns: 4, runs: 4, batter: 'A3' }),
+      ];
+      const scWicket = computeScorecard(sampleMatch, wicketBalls);
+      const sum1 = await generateInningsSummary(sampleMatch, scWicket.innings[0]);
+      const sum2 = await generateInningsSummary(sampleMatch, scWicket.innings[0]);
+
+      assert.deepEqual(sum1, sum2);
+      assert.equal(sum1.headline, 'Test XI posted 20/1 in 1.0 overs');
+      assert.equal(sum1.highlights.length, 3);
+      assert.equal(
+        sum1.highlights[0],
+        'A1 led the batting with 10 off 3 balls (1 fours, 1 sixes).'
+      );
+      assert.equal(
+        sum1.highlights[1],
+        'BB1 was the pick of the bowlers with 1/20 in 1.0 overs.'
+      );
+      assert.equal(
+        sum1.highlights[2],
+        '1 wicket fell across the innings, with the latest at 10/1.'
+      );
+
+      // 2) Unbeaten innings (no wickets)
+      const unbeatenBalls: Ball[] = [
+        makeBall({ seq: 1, over: 1, ballInOver: 1, batRuns: 6, runs: 6 }),
+        makeBall({ seq: 2, over: 1, ballInOver: 2, batRuns: 1, runs: 1 }),
+      ];
+      const scUnbeaten = computeScorecard(sampleMatch, unbeatenBalls);
+      const unbeatenSumA = await generateInningsSummary(sampleMatch, scUnbeaten.innings[0]);
+      const unbeatenSumB = await generateInningsSummary(sampleMatch, scUnbeaten.innings[0]);
+
+      assert.deepEqual(unbeatenSumA, unbeatenSumB);
+      assert.equal(unbeatenSumA.headline, 'Test XI posted 7/0 in 0.2 overs');
+      assert.equal(unbeatenSumA.highlights.length, 3);
+      assert.equal(
+        unbeatenSumA.highlights[2],
+        'Test XI finished unbeaten with all 10 wickets intact.'
+      );
+
+      // 3) Empty innings (no batters or bowlers recorded)
+      const scEmpty = computeScorecard(sampleMatch, []);
+      const emptySumA = await generateInningsSummary(sampleMatch, scEmpty.innings[0]);
+      const emptySumB = await generateInningsSummary(sampleMatch, scEmpty.innings[0]);
+
+      assert.deepEqual(emptySumA, emptySumB);
+      assert.equal(emptySumA.headline, 'Test XI posted 0/0 in 0.0 overs');
+      assert.deepEqual(emptySumA.highlights, [
+        'Test XI batted at a run rate of 0.00.',
+        'Demo XI conceded 0 extras in the innings.',
+        'Test XI finished unbeaten with all 10 wickets intact.',
+      ]);
+    } finally {
+      if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
+    }
+  });
+});
