@@ -14,7 +14,7 @@ async function jsonReq(path: string, init: RequestInit = {}) {
     },
   });
   const data = await res.json().catch(() => ({}));
-  return { status: res.status, data };
+  return { status: res.status, data, headers: res.headers };
 }
 
 describe('Krikbuzz Live HTTP & WebSocket contract', () => {
@@ -51,6 +51,50 @@ describe('Krikbuzz Live HTTP & WebSocket contract', () => {
       headers: { Authorization: `Bearer ${login.data.token}` },
     });
     assert.equal(asFan.status, 403);
+
+    // Invalid/unknown Bearer token simulate -> 401
+    const badToken = await jsonReq('/api/matches/demo/simulate', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer invalid-token-value' },
+    });
+    assert.equal(badToken.status, 401);
+  });
+
+  it('always assigns role "fan" on POST /api/auth/signup regardless of client-supplied role fields', async () => {
+    const stamp = Date.now();
+    const attempts = [
+      { email: `role_omit_${stamp}@example.com`, name: 'Default Role', extra: {} },
+      { email: `role_admin_${stamp}@example.com`, name: 'Upper Admin', extra: { role: 'ADMIN' } },
+      { email: `role_flag_${stamp}@example.com`, name: 'Flagged Admin', extra: { role: 'operator', isAdmin: true } },
+    ];
+
+    for (const attempt of attempts) {
+      const signup = await jsonReq('/api/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: attempt.email,
+          password: 'password123',
+          name: attempt.name,
+          ...attempt.extra,
+        }),
+      });
+      assert.equal(signup.status, 201);
+      assert.equal(signup.data.user.role, 'fan');
+      assert.ok(signup.data.token);
+
+      const login = await jsonReq('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: attempt.email, password: 'password123' }),
+      });
+      assert.equal(login.status, 200);
+      assert.equal(login.data.user.role, 'fan');
+
+      const simRes = await jsonReq('/api/matches/demo/simulate', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${signup.data.token}` },
+      });
+      assert.equal(simRes.status, 403);
+    }
   });
 
   it('returns matches and strictly ordered replay balls after since=<seq>', async () => {
@@ -142,6 +186,56 @@ describe('Krikbuzz Live HTTP & WebSocket contract', () => {
       }
     }
     assert.equal(hit429, true, 'Expected HTTP 429 after 5 messages inside 10s');
+  });
+
+  it('allows exactly 5 chat messages per 10 seconds per fan and returns 429 with Retry-After on the 6th', async () => {
+    const stamp = Date.now();
+    const fan1Signup = await jsonReq('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: `rate_fan1_${stamp}@example.com`,
+        password: 'password123',
+        name: 'Rate Fan One',
+      }),
+    });
+    assert.equal(fan1Signup.status, 201);
+    const fan1Headers = { Authorization: `Bearer ${fan1Signup.data.token}` };
+
+    for (let i = 1; i <= 5; i++) {
+      const res = await jsonReq('/api/matches/demo/chat', {
+        method: 'POST',
+        headers: fan1Headers,
+        body: JSON.stringify({ text: `Clean cheer #${i}` }),
+      });
+      assert.equal(res.status, 201, `Expected message #${i} of 5 to succeed`);
+    }
+
+    const sixth = await jsonReq('/api/matches/demo/chat', {
+      method: 'POST',
+      headers: fan1Headers,
+      body: JSON.stringify({ text: 'Clean cheer #6 should be throttled' }),
+    });
+    assert.equal(sixth.status, 429);
+    const retryHeader = Number.parseInt(sixth.headers.get('retry-after') || '', 10);
+    assert.ok(Number.isFinite(retryHeader) && retryHeader >= 1, 'Expected positive Retry-After header');
+    assert.ok(typeof sixth.data.retryAfterSec === 'number' && sixth.data.retryAfterSec >= 1);
+
+    // Rate limit is isolated per fan account
+    const fan2Signup = await jsonReq('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: `rate_fan2_${stamp}@example.com`,
+        password: 'password123',
+        name: 'Rate Fan Two',
+      }),
+    });
+    assert.equal(fan2Signup.status, 201);
+    const otherFanMsg = await jsonReq('/api/matches/demo/chat', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${fan2Signup.data.token}` },
+      body: JSON.stringify({ text: 'Different fan cheer should pass!' }),
+    });
+    assert.equal(otherFanMsg.status, 201);
   });
 
   it('fans out live balls to 50 concurrent WebSocket clients within 1s and replays missed seqs in order', async () => {
