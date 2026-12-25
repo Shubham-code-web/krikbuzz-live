@@ -247,8 +247,20 @@ describe('CricketData.org sync & quota protection (mocked offline)', () => {
     const {
       formatIstDateTime,
       normalizeCricApiMatches,
+      resolveCricApiEndpoints,
       sanitizeLogoUrl,
     } = await import('../server/cricketSync.ts');
+
+    assert.equal(resolveCricApiEndpoints(undefined).currentUrl, 'https://api.cricapi.com/v1/currentMatches');
+    assert.equal(resolveCricApiEndpoints('https://cricapi.com').currentUrl, 'https://api.cricapi.com/v1/currentMatches');
+    assert.equal(
+      resolveCricApiEndpoints('https://api.cricapi.com/v1/currentMatches').upcomingUrl,
+      'https://api.cricapi.com/v1/matches'
+    );
+    assert.equal(
+      resolveCricApiEndpoints('javascript:alert(1)').seriesUrl,
+      'https://api.cricapi.com/v1/series'
+    );
 
     const ist = formatIstDateTime('2026-12-21T14:00:00');
     assert.ok(ist && ist.includes('IST') && ist.includes('7:30'), `Expected 7:30 pm IST, got: ${ist}`);

@@ -72,21 +72,34 @@ export function BallFeed({ balls, scorecard, summaries, user, onSimulate, loadin
     }
   };
 
-  // Group recent balls cleanly by innings + over for the horizontal Recent Balls timeline strip
+  // Group recent balls cleanly by cycle + innings + over for the horizontal Recent Balls timeline strip
   const groupedRecentOvers = useMemo(() => {
     const unique = Array.from(new Map(balls.map((b) => [b.seq, b])).values())
+      .sort((a, b) => b.seq - a.seq)
       .slice(0, 18)
       .reverse();
 
-    const groups: Array<{ key: string; over: number; innings: number; balls: Ball[] }> = [];
+    const groupMap = new Map<
+      string,
+      { key: string; over: number; innings: number; cycle: number; balls: Ball[] }
+    >();
+    const groups: Array<{
+      key: string;
+      over: number;
+      innings: number;
+      cycle: number;
+      balls: Ball[];
+    }> = [];
+
     for (const ball of unique) {
-      const key = `${ball.innings}-${ball.over}`;
-      const last = groups[groups.length - 1];
-      if (!last || last.key !== key) {
-        groups.push({ key, over: ball.over, innings: ball.innings, balls: [ball] });
-      } else {
-        last.balls.push(ball);
+      const key = `${ball.cycle}-${ball.innings}-${ball.over}`;
+      let group = groupMap.get(key);
+      if (!group) {
+        group = { key, over: ball.over, innings: ball.innings, cycle: ball.cycle, balls: [] };
+        groupMap.set(key, group);
+        groups.push(group);
       }
+      group.balls.push(ball);
     }
     return groups;
   }, [balls]);

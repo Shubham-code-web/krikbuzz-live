@@ -73,6 +73,7 @@ function dedupeBallsBySeq(list: Ball[]): Ball[] {
       out.push(b);
     }
   }
+  out.sort((a, b) => b.seq - a.seq);
   return out;
 }
 
@@ -377,17 +378,41 @@ export default function App() {
     onExternalScores: (liveMatches, fetchedAt, payload) => {
       setExternalMatches(liveMatches);
       if (payload?.liveMatches || payload?.recentMatches || payload?.upcomingMatches) {
-        setCricketFeed((prev) => ({
-          ...prev,
-          mode: 'external_api',
-          configured: true,
-          quotaExceeded: false,
-          lastCurrentSyncAt: fetchedAt || prev.lastCurrentSyncAt,
-          live: payload.liveMatches ?? prev.live,
-          recent: payload.recentMatches ?? prev.recent,
-          upcoming: payload.upcomingMatches ?? prev.upcoming,
-        }));
+        setCricketFeed((prev) => {
+          const nextLive = payload.liveMatches ?? prev.live;
+          const nextRecent = payload.recentMatches ?? prev.recent;
+          const nextUpcoming = payload.upcomingMatches ?? prev.upcoming;
+          const hasRealMatches =
+            nextLive.length > 0 || nextRecent.length > 0 || nextUpcoming.length > 0;
+          return {
+            ...prev,
+            mode: hasRealMatches ? 'external_api' : 'demo_simulator',
+            configured: hasRealMatches ? true : prev.configured,
+            quotaExceeded: hasRealMatches ? false : prev.quotaExceeded,
+            lastCurrentSyncAt: fetchedAt || prev.lastCurrentSyncAt,
+            live: nextLive,
+            recent: nextRecent,
+            upcoming: nextUpcoming,
+          };
+        });
       }
+    },
+    onMatchUpdate: ({ matchId: extId, status: extStatus, score: extScore }) => {
+      setCricketFeed((prev) => {
+        const updateList = (list: typeof prev.live) =>
+          list.map((m) =>
+            m.id === extId ? { ...m, status: extStatus, score: extScore } : m
+          );
+        const nextLive = updateList(prev.live);
+        const nextRecent = updateList(prev.recent);
+        const nextUpcoming = updateList(prev.upcoming);
+        return {
+          ...prev,
+          live: nextLive,
+          recent: nextRecent,
+          upcoming: nextUpcoming,
+        };
+      });
     },
   });
 

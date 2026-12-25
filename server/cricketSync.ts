@@ -15,11 +15,39 @@ import type {
   ExternalTeamInfo,
 } from '../src/shared/types.ts';
 
-const CRICKET_API_CURRENT_URL = 'https://api.cricapi.com/v1/currentMatches';
-const CRICKET_API_UPCOMING_URL = 'https://api.cricapi.com/v1/matches';
-const CRICKET_API_SERIES_URL = 'https://api.cricapi.com/v1/series';
-const CRICKET_API_SERIES_INFO_URL = 'https://api.cricapi.com/v1/series_info';
+const DEFAULT_CRICKET_API_BASE = 'https://api.cricapi.com';
 const MAX_SERIES_INFO_FETCHES = 4;
+
+export function resolveCricApiEndpoints(rawUrl: string | undefined = process.env.CRICKET_API_URL): {
+  currentUrl: string;
+  upcomingUrl: string;
+  seriesUrl: string;
+  seriesInfoUrl: string;
+} {
+  let base = DEFAULT_CRICKET_API_BASE;
+  const trimmed = rawUrl?.trim();
+  if (trimmed) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        const host =
+          parsed.hostname === 'cricapi.com' || parsed.hostname === 'www.cricapi.com'
+            ? 'api.cricapi.com'
+            : parsed.host;
+        const cleanPath = parsed.pathname.replace(/\/+$/, '').replace(/\/v1\/.*$/i, '');
+        base = `${parsed.protocol}//${host}${cleanPath}`;
+      }
+    } catch {
+      base = DEFAULT_CRICKET_API_BASE;
+    }
+  }
+  return {
+    currentUrl: `${base}/v1/currentMatches`,
+    upcomingUrl: `${base}/v1/matches`,
+    seriesUrl: `${base}/v1/series`,
+    seriesInfoUrl: `${base}/v1/series_info`,
+  };
+}
 
 export const UPCOMING_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 export const CURRENT_POLL_INTERVAL_MS = 20 * 60 * 1000; // 20 minutes (1,200,000 ms)
@@ -669,9 +697,10 @@ export async function syncCricketData(options: SyncOptions = {}): Promise<SyncRe
   let hitQuota = false;
   let errMessage: string | null = null;
 
+  const endpoints = resolveCricApiEndpoints();
   try {
     if (shouldSyncCurrent) {
-      const res = await fetchCricApiEndpoint(CRICKET_API_CURRENT_URL, apiKey, fetchFn);
+      const res = await fetchCricApiEndpoint(endpoints.currentUrl, apiKey, fetchFn);
       if (res.quotaHit) {
         hitQuota = true;
         errMessage = res.error || 'Daily API quota reached.';
@@ -700,7 +729,7 @@ export async function syncCricketData(options: SyncOptions = {}): Promise<SyncRe
       const seriesPayloads: unknown[] = [];
       for (const query of ['Sri Lanka', 'India']) {
         if (hitQuota) break;
-        const seriesRes = await fetchCricApiEndpoint(CRICKET_API_SERIES_URL, apiKey, fetchFn, {
+        const seriesRes = await fetchCricApiEndpoint(endpoints.seriesUrl, apiKey, fetchFn, {
           offset: '0',
           search: query,
         });
@@ -725,7 +754,7 @@ export async function syncCricketData(options: SyncOptions = {}): Promise<SyncRe
         const prioritySeriesIds = selectPrioritySeriesIds(seriesPayloads, nowMs);
         for (const seriesId of prioritySeriesIds) {
           if (hitQuota) break;
-          const infoRes = await fetchCricApiEndpoint(CRICKET_API_SERIES_INFO_URL, apiKey, fetchFn, {
+          const infoRes = await fetchCricApiEndpoint(endpoints.seriesInfoUrl, apiKey, fetchFn, {
             id: seriesId,
           });
           if (infoRes.quotaHit) {
@@ -753,7 +782,7 @@ export async function syncCricketData(options: SyncOptions = {}): Promise<SyncRe
       // 2) Paginate /v1/matches across offset=0 and offset=25 so fixtures past row 25 are never missed
       for (const offset of ['0', '25']) {
         if (hitQuota) break;
-        const pageRes = await fetchCricApiEndpoint(CRICKET_API_UPCOMING_URL, apiKey, fetchFn, { offset });
+        const pageRes = await fetchCricApiEndpoint(endpoints.upcomingUrl, apiKey, fetchFn, { offset });
         if (pageRes.quotaHit) {
           hitQuota = true;
           errMessage = pageRes.error || 'Daily API quota reached.';
