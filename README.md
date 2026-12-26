@@ -77,10 +77,11 @@ No hardcoded credentials are committed to the repository.
 | Over predictions & leaderboard | Live | One pick (`0-5`, `6-10`, `11+`) per fan per over, locked on first ball, auto-scored (`10`/`3`/`0` pts) |
 | Fan chat, poll & moderation | Live | Live `poll:vote` + `chat:message`, 5 msgs / 10s rate limit, profanity + AI moderation (`422`) |
 | AI commentary & win probability | Live (with fallback) | Non-blocking Gemini upgrade over instant rule-based/formula baseline |
-| Ask the Match (grounded Q&A) | Live (with fallback) | Strictly grounded in computed scorecard and ball history; voice input via Web Speech API |
+| Ask the Match (grounded Q&A) | Live (with fallback) | Strictly grounded in computed scorecard and ball history (`asOfSeq`), 4 one-tap starter question chips (including an unanswerable refusal demo), and voice input via Web Speech API |
 | Innings summaries | Live (with fallback) | 3 factual highlights generated when each innings concludes |
-| CricketData.org live & upcoming sync | Live (quota-safe) | 20m live poll, 6h upcoming cache, 15m restart guard, `Sri Lanka` & `India` `series_info` lookup |
-| Cricbuzz-style UI & graphs | Live | Featured ticker, win probability bar, Recent Balls strip, expandable Scorecard, Manhattan & RR charts |
+| CricketData.org live & upcoming sync | Live (quota-safe) | 20m live poll, 6h upcoming cache, 15m restart guard, `Sri Lanka` & `India` `series_info` lookup, server-side `CRICKET_API_URL` resolution |
+| Cricbuzz-style UI & graphs | Live | Featured ticker, win probability bar, Recent Balls strip, expandable Scorecard, Manhattan & RR charts, live `match:update` patching |
+| Accessibility (ARIA) | Live | Skip-to-content link, descriptive `aria-label`s on icon-only/compact controls, voice input & Recent Balls/Over Breakdown items (`role="list"`/`listitem`), `aria-expanded`+`aria-controls` Scorecard accordion, `aria-pressed` prediction buckets (`0-5`/`6-10`/`11+`), atomic `aria-live="polite"` score/event/commentary regions, `aria-current` navigation |
 | PWA & VAPID Web Push | Live | `manifest.json`, offline service worker (`/sw.js`), background wicket push notifications |
 
 ---
@@ -112,9 +113,17 @@ Additional endpoints: `GET /api/provider/status`, `GET /api/cricket/matches`, `G
 ```bash
 npm run lint           # TypeScript type check (tsc --noEmit)
 npm run build          # Client + server production bundle
-npm test               # Unit tests: cricket engine, locking, scoring, AI fallback, mocked CricAPI quota guard
-npm run test:contract  # HTTP & 50-client WebSocket replay/fan-out contract tests against :3000
+npm test               # 18 unit tests: cricket engine, duplicate/post-first-ball prediction rejection, 0-5/6-10/11+ boundary scoring + idempotent DB persistence, deterministic innings summary fallbacks (no GEMINI_API_KEY), mocked CricAPI quota guard & URL normalization
+npm run test:contract  # 13 HTTP & WS contract tests against :3000: signup always returns role "fan", simulate 401 (unauth/invalid token) & 403 (fan), exact 5 msgs/10s chat rate limit (429 + Retry-After + per-fan isolation), 50-client WS fan-out (< 1s) & replay ordering
 ```
+
+---
+
+## Troubleshooting
+
+- **Node.js 22+ / `node:sqlite` error (`ERR_UNKNOWN_BUILTIN_MODULE`):** This project uses Node's built-in `node:sqlite` module. Check `node -v` and upgrade to Node.js 22 or newer before running `npm run dev` or `npm test`.
+- **Port `3000` already in use (`EADDRINUSE`):** Another dev server or process is bound to port `3000`. Stop that process (e.g., `lsof -i :3000` and `kill <pid>`), or start on a different port with `PORT=3001 npm run dev` (set `TEST_BASE_URL=http://127.0.0.1:3001` when running `npm run test:contract`).
+- **Resetting local SQLite state (`./data/krikbuzz.sqlite`):** To start from a clean database, stop the server, delete `./data/krikbuzz.sqlite` (and any leftover `-wal`/`-shm` files if present), and restart the server—schema creation and demo seeding run automatically on boot.
 
 ---
 

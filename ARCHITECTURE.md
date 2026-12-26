@@ -115,3 +115,25 @@ All tables live in a single SQLite file (`SQLITE_PATH`, default `./data/krikbuzz
 - **Rate limits & moderation**: Chat enforces 5 messages / 10s per user (HTTP `429` / WS `chat:error`) plus profanity filtering and Gemini moderation (HTTP `422`). `/ask` is rate-limited per IP (25/min).
 - **Input & SQL safety**: All SQLite statements are parameterized; external logo URLs are sanitized (`http`/`https` only, blocking localhost/loopback/metadata hosts).
 - **Grounded AI**: `/api/matches/:id/ask` instructs the model to answer exclusively from computed match state and refuse speculative/off-match questions.
+
+---
+
+## Frontend UX, Accessibility & Verification
+
+- **Ask the Match starter chips & voice input (`src/components/AskMatchPanel.tsx`)**: Four quick-tap starter chips (*"Who is the top scorer?"*, *"Who has taken the most wickets?"*, *"What is the current run rate?"*, and an intentional unanswerable refusal prompt *"Who will win tomorrow?"*) let fans test grounded Q&A instantly alongside optional Web Speech API voice input. Every answer shows `asOfSeq` grounding.
+- **ARIA accessibility across live views**:
+  - Descriptive `aria-label` attributes on icon-only/compact controls (alerts toggle, install, Sync Now, Sign Out, Ask voice/submit, chat send, modal close, operator controls) with decorative icons marked `aria-hidden="true"`.
+  - Recent Balls and Over Breakdown strips expose `role="list"`/`role="listitem"` with full delivery descriptions (`describeBallForA11y`) while hiding shorthand glyphs from screen readers; React keys include `cycle-innings-over` merged via a `Map` to prevent duplicate-key warnings.
+  - Expandable Scorecard toggles pair `aria-expanded` with `aria-controls` and a labelled `role="region"` panel.
+  - Prediction bucket buttons (`0-5`, `6-10`, `11+`) and innings switchers expose `aria-pressed`; navigation/tabs expose `aria-current`; live scoreboard score/overs, event banners, and ball-by-ball commentary announce updates atomically inside `aria-live="polite"` regions.
+- **Expanded test coverage**:
+  - `tests/cricket.test.ts` (`npm test`, 18 tests): legal-ball overs and extras, duplicate (`UNIQUE`) and post-first-ball prediction rejection (including illegal wides, innings-2 start, all-out, invalid overs), full `0-5`/`6-10`/`11+` boundary scoring matrix (`10`/`3`/`0`) with idempotent SQLite persistence, deterministic innings summary fallback when `GEMINI_API_KEY` is unset, and offline mocked CricAPI sync/quota/URL guards.
+  - `tests/contract.test.ts` (`npm run test:contract`, 13 tests): signup always assigns `role: "fan"` across escalation attempts, `simulate` enforces `401` (unauth/invalid Bearer) and `403` (fan), chat enforces `422` moderation and exact 5-per-10s rate limits (`429` + `Retry-After` + per-fan isolation), plus 50-client WS fan-out (< 1s) and ordered replay.
+
+---
+
+## Troubleshooting
+
+- **Node.js 22+ (`node:sqlite`)**: Running on Node < 22 fails to resolve `node:sqlite`. Upgrade to Node.js 22+ before starting the server or running tests.
+- **Port `3000` conflicts (`EADDRINUSE`)**: Free port `3000` or override with `PORT=3001` (and `TEST_BASE_URL=http://127.0.0.1:3001` for `npm run test:contract`).
+- **Resetting `./data/krikbuzz.sqlite`**: Stop the server, remove `./data/krikbuzz.sqlite` (plus any `-wal`/`-shm` sidecars), and restart so migrations and demo match seeding rebuild a clean file.
